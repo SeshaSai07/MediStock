@@ -23,13 +23,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(
             ResourceNotFoundException ex, HttpServletRequest request) {
-        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request, null);
+        return buildResponse(HttpStatus.NOT_FOUND, HttpStatus.NOT_FOUND.getReasonPhrase(), ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(DuplicateResourceException.class)
     public ResponseEntity<ErrorResponse> handleDuplicate(
             DuplicateResourceException ex, HttpServletRequest request) {
-        return buildResponse(HttpStatus.CONFLICT, ex.getMessage(), request, null);
+        return buildResponse(HttpStatus.CONFLICT, HttpStatus.CONFLICT.getReasonPhrase(), ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -39,7 +39,7 @@ public class GlobalExceptionHandler {
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
             fieldErrors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
         }
-        return buildResponse(HttpStatus.BAD_REQUEST, "Validation failed", request, fieldErrors);
+        return buildResponse(HttpStatus.BAD_REQUEST, "Validation Failed", "Invalid input fields", request, fieldErrors);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -48,20 +48,20 @@ public class GlobalExceptionHandler {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
         ex.getConstraintViolations().forEach(violation ->
                 fieldErrors.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage()));
-        return buildResponse(HttpStatus.BAD_REQUEST, "Validation failed", request, fieldErrors);
+        return buildResponse(HttpStatus.BAD_REQUEST, "Validation Failed", "Invalid input fields", request, fieldErrors);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(
             HttpMessageNotReadableException ex, HttpServletRequest request) {
-        return buildResponse(HttpStatus.BAD_REQUEST, "Malformed JSON request body", request, null);
+        return buildResponse(HttpStatus.BAD_REQUEST, HttpStatus.BAD_REQUEST.getReasonPhrase(), "Malformed JSON request body", request, null);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(
             MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         String message = "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'";
-        return buildResponse(HttpStatus.BAD_REQUEST, message, request, null);
+        return buildResponse(HttpStatus.BAD_REQUEST, HttpStatus.BAD_REQUEST.getReasonPhrase(), message, request, null);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -70,6 +70,7 @@ public class GlobalExceptionHandler {
         log.warn("Data integrity violation on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
         return buildResponse(
                 HttpStatus.CONFLICT,
+                HttpStatus.CONFLICT.getReasonPhrase(),
                 "Request conflicts with an existing record or database constraint",
                 request,
                 null);
@@ -81,6 +82,7 @@ public class GlobalExceptionHandler {
         log.error("Unhandled exception on {}", request.getRequestURI(), ex);
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
+                HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
                 "An unexpected internal server error occurred",
                 request,
                 null);
@@ -88,16 +90,17 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ErrorResponse> buildResponse(
             HttpStatus status,
+            String error,
             String message,
             HttpServletRequest request,
             Map<String, String> fieldErrors) {
         ErrorResponse body = ErrorResponse.builder()
                 .timestamp(Instant.now())
                 .status(status.value())
-                .error(status.getReasonPhrase())
+                .error(error)
                 .message(message)
-                .path(request.getRequestURI())
                 .fieldErrors(fieldErrors)
+                .path(request.getRequestURI())
                 .build();
         return ResponseEntity.status(status).body(body);
     }

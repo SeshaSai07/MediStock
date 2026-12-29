@@ -12,15 +12,16 @@ const apiClient = axios.create({
   },
 });
 
-export function formatApiError(error) {
+export function normalizeApiError(error) {
   if (error.response) {
-    const serverMessage =
-      error.response.data?.message || error.response.statusText || 'Request failed';
+    const data = error.response.data;
     return {
       kind: 'http',
       status: error.response.status,
-      title: `API responded with HTTP ${error.response.status}`,
-      detail: serverMessage,
+      error: data?.error || error.response.statusText || 'Request Failed',
+      message: data?.message || `API responded with HTTP ${error.response.status}`,
+      fieldErrors: data?.fieldErrors || null,
+      path: data?.path || error.config?.url || null,
     };
   }
 
@@ -28,19 +29,29 @@ export function formatApiError(error) {
     return {
       kind: 'network',
       status: null,
-      title: 'Connection or CORS error',
-      detail:
-        `Unable to reach ${API_BASE_URL}. Verify that medistock-backend is running on port 8080, ` +
-        'PostgreSQL is accessible, and CORS allows origin http://localhost:5173.',
+      error: 'Network / CORS Error',
+      message: `Unable to reach ${API_BASE_URL}. Confirm medistock-backend is running on port 8080 and CORS allows http://localhost:5173.`,
+      fieldErrors: null,
+      path: error.config?.url || null,
     };
   }
 
   return {
     kind: 'unknown',
     status: null,
-    title: 'Unexpected request error',
-    detail: error.message || 'An unexpected error occurred while calling the API.',
+    error: 'Unexpected Error',
+    message: error.message || 'An unexpected error occurred.',
+    fieldErrors: null,
+    path: null,
   };
 }
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    error.apiError = normalizeApiError(error);
+    return Promise.reject(error);
+  }
+);
 
 export default apiClient;

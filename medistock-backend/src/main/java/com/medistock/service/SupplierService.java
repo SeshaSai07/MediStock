@@ -19,10 +19,11 @@ public class SupplierService {
 
     private final SupplierRepository supplierRepository;
 
-    public List<SupplierResponse> findAll() {
-        return supplierRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
-                .map(this::toResponse)
-                .toList();
+    public List<SupplierResponse> findAll(String search) {
+        List<Supplier> suppliers = (search == null || search.isBlank())
+                ? supplierRepository.findAll(Sort.by(Sort.Direction.ASC, "id"))
+                : supplierRepository.search(search.trim());
+        return suppliers.stream().map(this::toResponse).toList();
     }
 
     public SupplierResponse findById(Long id) {

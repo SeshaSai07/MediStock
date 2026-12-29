@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -26,8 +27,9 @@ public class SupplierController {
     private final SupplierService supplierService;
 
     @GetMapping
-    public ResponseEntity<List<SupplierResponse>> getAll() {
-        return ResponseEntity.ok(supplierService.findAll());
+    public ResponseEntity<List<SupplierResponse>> getAll(
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(supplierService.findAll(search));
     }
 
     @GetMapping("/{id}")

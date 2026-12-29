@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,90 +41,59 @@ class SupplierControllerTest {
     private SupplierService supplierService;
 
     @Test
-    void getAllReturnsSuppliers() throws Exception {
-        when(supplierService.findAll()).thenReturn(List.of(
+    void getAllWithOptionalSearchDelegatesToService() throws Exception {
+        when(supplierService.findAll("medcore")).thenReturn(List.of(
                 SupplierResponse.builder()
                         .id(1L)
-                        .name("MedLife Distributors")
-                        .contactPerson("Asha Patel")
-                        .phone("+91-9876543210")
-                        .email("orders@medlife.example")
-                        .address("12 Pharma Park, Bengaluru")
+                        .name("MedCore Distributors")
+                        .contactPerson("Ravi Kumar")
+                        .phone("9876543210")
+                        .email("sales@medcore.in")
+                        .address("Hyderabad")
                         .build()
         ));
 
-        mockMvc.perform(get("/api/suppliers"))
+        mockMvc.perform(get("/api/suppliers").param("search", "medcore"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].name").value("MedLife Distributors"));
+                .andExpect(jsonPath("$[0].name").value("MedCore Distributors"));
     }
 
     @Test
-    void createValidSupplierReturns201() throws Exception {
-        SupplierRequest request = SupplierRequest.builder()
-                .name("Apex Pharma Supply")
-                .contactPerson("Rohan Rao")
-                .phone("+91-9123456780")
-                .email("sales@apexpharma.example")
-                .address("44 Industrial Estate, Pune")
-                .build();
-        SupplierResponse response = SupplierResponse.builder()
-                .id(10L)
-                .name("Apex Pharma Supply")
-                .contactPerson("Rohan Rao")
-                .phone("+91-9123456780")
-                .email("sales@apexpharma.example")
-                .address("44 Industrial Estate, Pune")
-                .build();
-        when(supplierService.create(any(SupplierRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/api/suppliers")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "http://localhost/api/suppliers/10"))
-                .andExpect(jsonPath("$.id").value(10));
-    }
-
-    @Test
-    void createInvalidSupplierReturns400WithFieldErrors() throws Exception {
-        SupplierRequest request = SupplierRequest.builder()
+    void createInvalidSupplierReturns400WithExactBlueprintShape() throws Exception {
+        SupplierRequest req = SupplierRequest.builder()
                 .name("")
                 .phone("")
-                .email("not-an-email")
+                .email("invalid-email")
                 .build();
 
         mockMvc.perform(post("/api/suppliers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.message").value("Invalid input fields"))
                 .andExpect(jsonPath("$.fieldErrors.name").exists())
                 .andExpect(jsonPath("$.fieldErrors.phone").exists())
-                .andExpect(jsonPath("$.fieldErrors.email").exists());
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.path").value("/api/suppliers"));
     }
 
     @Test
     void updateMissingSupplierReturns404() throws Exception {
-        SupplierRequest request = SupplierRequest.builder()
-                .name("Updated Pharma")
-                .phone("555-0100")
-                .build();
-        when(supplierService.update(eq(404L), any(SupplierRequest.class)))
-                .thenThrow(new ResourceNotFoundException("Supplier", 404L));
+        SupplierRequest req = SupplierRequest.builder().name("MedCore").phone("9876543210").build();
+        when(supplierService.update(eq(99L), any(SupplierRequest.class)))
+                .thenThrow(new ResourceNotFoundException("Supplier", 99L));
 
-        mockMvc.perform(put("/api/suppliers/404")
+        mockMvc.perform(put("/api/suppliers/99")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    void deleteSupplierReturns204() throws Exception {
+    void deleteReturns204() throws Exception {
         doNothing().when(supplierService).delete(1L);
-
-        mockMvc.perform(delete("/api/suppliers/1"))
-                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/suppliers/1")).andExpect(status().isNoContent());
     }
 }

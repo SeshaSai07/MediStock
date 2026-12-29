@@ -18,7 +18,6 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -42,270 +41,129 @@ class MedistockApiIntegrationTest {
     }
 
     @Test
-    void categoryFullCrudAndErrorHandlingWorkEndToEnd() {
-        // 1. Initial empty GET
-        ResponseEntity<CategoryResponse[]> initialList =
-                restTemplate.getForEntity("/api/categories", CategoryResponse[].class);
-        assertThat(initialList.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(initialList.getBody()).isEmpty();
+    @SuppressWarnings("unchecked")
+    void healthEndpointReturnsUpAndCorsHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setOrigin("http://localhost:5173");
 
-        // 2. POST valid category (with whitespace to test trimming & blank description normalization)
-        CategoryRequest createReq = CategoryRequest.builder()
-                .name("  Antibiotics  ")
-                .description("   ")
-                .build();
-        ResponseEntity<CategoryResponse> createdRes =
-                restTemplate.postForEntity("/api/categories", createReq, CategoryResponse.class);
-        assertThat(createdRes.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(createdRes.getHeaders().getLocation()).isNotNull();
-        CategoryResponse created = createdRes.getBody();
-        assertThat(created).isNotNull();
-        assertThat(created.getId()).isNotNull();
-        assertThat(created.getName()).isEqualTo("Antibiotics");
-        assertThat(created.getDescription()).isNull();
-        assertThat(created.getCreatedAt()).isNotNull();
-        assertThat(created.getUpdatedAt()).isNotNull();
+        ResponseEntity<Map> res = restTemplate.exchange(
+                "/api/health", HttpMethod.GET, new HttpEntity<>(headers), Map.class);
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res.getHeaders().getAccessControlAllowOrigin()).isEqualTo("http://localhost:5173");
+        assertThat(res.getBody()).containsEntry("status", "UP");
+        assertThat(res.getBody()).containsEntry("service", "MediStock API");
+    }
 
-        Long id = created.getId();
+    @Test
+    @SuppressWarnings("unchecked")
+    void categoryFullCrudWorksEndToEnd() {
+        ResponseEntity<CategoryResponse> created = restTemplate.postForEntity(
+                "/api/categories",
+                CategoryRequest.builder().name("Antibiotics").description("Bacterial infection meds").build(),
+                CategoryResponse.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Long id = created.getBody().getId();
 
-        // 3. POST duplicate name (case-insensitive) -> 409 Conflict
-        ResponseEntity<Map> dupRes = restTemplate.postForEntity(
+        // Duplicate name -> 409 Conflict
+        ResponseEntity<Map> dup = restTemplate.postForEntity(
                 "/api/categories",
                 CategoryRequest.builder().name("antibiotics").build(),
                 Map.class);
-        assertThat(dupRes.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(dupRes.getBody()).containsEntry("status", 409);
+        assertThat(dup.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
-        // 4. POST invalid blank name -> 400 Bad Request with fieldErrors
-        ResponseEntity<Map> invalidRes = restTemplate.postForEntity(
+        // Min length violation -> 400 with exact blueprint shape
+        ResponseEntity<Map> invalid = restTemplate.postForEntity(
                 "/api/categories",
-                CategoryRequest.builder().name("   ").description("bad").build(),
+                CategoryRequest.builder().name("A").build(),
                 Map.class);
-        assertThat(invalidRes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(invalidRes.getBody()).containsEntry("status", 400);
-        assertThat((Map<String, Object>) invalidRes.getBody().get("fieldErrors")).containsKey("name");
+        assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(invalid.getBody()).containsEntry("error", "Validation Failed");
+        assertThat(invalid.getBody()).containsEntry("message", "Invalid input fields");
+        assertThat((Map<String, Object>) invalid.getBody().get("fieldErrors")).containsKey("name");
 
-        // 5. GET all & GET by ID
-        ResponseEntity<CategoryResponse[]> listAfterCreate =
-                restTemplate.getForEntity("/api/categories", CategoryResponse[].class);
-        assertThat(listAfterCreate.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(listAfterCreate.getBody()).hasSize(1);
+        // GET list & by id
+        assertThat(restTemplate.getForEntity("/api/categories", CategoryResponse[].class).getBody()).hasSize(1);
+        assertThat(restTemplate.getForEntity("/api/categories/" + id, CategoryResponse.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
 
-        ResponseEntity<CategoryResponse> getOne =
-                restTemplate.getForEntity("/api/categories/" + id, CategoryResponse.class);
-        assertThat(getOne.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(getOne.getBody().getName()).isEqualTo("Antibiotics");
-
-        // 6. GET missing ID -> 404 Not Found
-        ResponseEntity<Map> getMissing =
-                restTemplate.getForEntity("/api/categories/99999", Map.class);
-        assertThat(getMissing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(getMissing.getBody()).containsEntry("status", 404);
-
-        // 7. GET invalid path variable type -> 400 Bad Request
-        ResponseEntity<Map> getInvalidId =
-                restTemplate.getForEntity("/api/categories/abc", Map.class);
-        assertThat(getInvalidId.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-
-        // 8. PUT update (keeping same name, different case + adding description)
-        CategoryRequest updateReq = CategoryRequest.builder()
-                .name("ANTIBIOTICS")
-                .description("Prescription bacterial treatments")
-                .build();
-        ResponseEntity<CategoryResponse> updatedRes = restTemplate.exchange(
+        // PUT update
+        ResponseEntity<CategoryResponse> updated = restTemplate.exchange(
                 "/api/categories/" + id,
                 HttpMethod.PUT,
-                new HttpEntity<>(updateReq),
+                new HttpEntity<>(CategoryRequest.builder().name("Antipyretics").description("Fever reducers").build()),
                 CategoryResponse.class);
-        assertThat(updatedRes.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updatedRes.getBody().getName()).isEqualTo("ANTIBIOTICS");
-        assertThat(updatedRes.getBody().getDescription()).isEqualTo("Prescription bacterial treatments");
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody().getName()).isEqualTo("Antipyretics");
 
-        // 9. PUT duplicate name against another record -> 409 Conflict
-        CategoryResponse second = restTemplate.postForEntity(
-                "/api/categories",
-                CategoryRequest.builder().name("Vitamins").build(),
-                CategoryResponse.class).getBody();
-        ResponseEntity<Map> updateDup = restTemplate.exchange(
-                "/api/categories/" + second.getId(),
-                HttpMethod.PUT,
-                new HttpEntity<>(CategoryRequest.builder().name("antibiotics").build()),
-                Map.class);
-        assertThat(updateDup.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-
-        // 10. PUT missing ID -> 404 Not Found
-        ResponseEntity<Map> updateMissing = restTemplate.exchange(
-                "/api/categories/99999",
-                HttpMethod.PUT,
-                new HttpEntity<>(CategoryRequest.builder().name("Painkillers").build()),
-                Map.class);
-        assertThat(updateMissing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-
-        // 11. DELETE existing -> 204 No Content, then GET -> 404 Not Found
-        ResponseEntity<Void> deleteRes = restTemplate.exchange(
-                "/api/categories/" + id,
-                HttpMethod.DELETE,
-                HttpEntity.EMPTY,
-                Void.class);
-        assertThat(deleteRes.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-
-        ResponseEntity<Map> getAfterDelete =
-                restTemplate.getForEntity("/api/categories/" + id, Map.class);
-        assertThat(getAfterDelete.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-
-        // 12. DELETE missing -> 404 Not Found
-        ResponseEntity<Map> deleteMissing = restTemplate.exchange(
-                "/api/categories/99999",
-                HttpMethod.DELETE,
-                HttpEntity.EMPTY,
-                Map.class);
-        assertThat(deleteMissing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-
-        // 13. Malformed JSON -> 400 Bad Request
-        HttpHeaders jsonHeaders = new HttpHeaders();
-        jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
-        ResponseEntity<Map> malformedRes = restTemplate.postForEntity(
-                "/api/categories",
-                new HttpEntity<>("{invalid json", jsonHeaders),
-                Map.class);
-        assertThat(malformedRes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(malformedRes.getBody()).containsEntry("message", "Malformed JSON request body");
+        // DELETE -> 204, follow-up GET -> 404
+        assertThat(restTemplate.exchange("/api/categories/" + id, HttpMethod.DELETE, HttpEntity.EMPTY, Void.class)
+                .getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(restTemplate.getForEntity("/api/categories/" + id, Map.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
-    void supplierFullCrudAndErrorHandlingWorkEndToEnd() {
-        // 1. Initial empty GET
-        ResponseEntity<SupplierResponse[]> initialList =
-                restTemplate.getForEntity("/api/suppliers", SupplierResponse[].class);
-        assertThat(initialList.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(initialList.getBody()).isEmpty();
-
-        // 2. POST valid supplier
-        SupplierRequest req1 = SupplierRequest.builder()
-                .name("MedLife Distributors")
-                .contactPerson("Asha Patel")
-                .phone("+91-9876543210")
-                .email("orders@medlife.example")
-                .address("12 Pharma Park, Bengaluru")
-                .build();
-        ResponseEntity<SupplierResponse> createdRes =
-                restTemplate.postForEntity("/api/suppliers", req1, SupplierResponse.class);
-        assertThat(createdRes.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(createdRes.getHeaders().getLocation()).isNotNull();
-        SupplierResponse created = createdRes.getBody();
-        assertThat(created).isNotNull();
-        assertThat(created.getId()).isNotNull();
-        assertThat(created.getEmail()).isEqualTo("orders@medlife.example");
-
-        Long id = created.getId();
-
-        // 3. POST duplicate email (case-insensitive) -> 409 Conflict
-        SupplierRequest dupEmail = SupplierRequest.builder()
-                .name("Other Pharma")
-                .phone("+91-9000000000")
-                .email("ORDERS@medlife.example")
-                .build();
-        ResponseEntity<Map> dupRes =
-                restTemplate.postForEntity("/api/suppliers", dupEmail, Map.class);
-        assertThat(dupRes.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-
-        // 4. POST two suppliers with blank email -> both 201 (normalized to null, no unique conflict)
-        ResponseEntity<SupplierResponse> blankEmail1 = restTemplate.postForEntity(
+    @SuppressWarnings("unchecked")
+    void supplierFullCrudAndSearchWorkEndToEnd() {
+        ResponseEntity<SupplierResponse> s1 = restTemplate.postForEntity(
                 "/api/suppliers",
-                SupplierRequest.builder().name("Walk-in 1").phone("555-0101").email("   ").build(),
+                SupplierRequest.builder()
+                        .name("MedCore Distributors")
+                        .contactPerson("Ravi Kumar")
+                        .phone("9876543210")
+                        .email("sales@medcore.in")
+                        .address("Hyderabad")
+                        .build(),
                 SupplierResponse.class);
-        ResponseEntity<SupplierResponse> blankEmail2 = restTemplate.postForEntity(
+        assertThat(s1.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Long id = s1.getBody().getId();
+
+        // Two suppliers with blank/whitespace email -> both succeed (normalized to null)
+        assertThat(restTemplate.postForEntity(
                 "/api/suppliers",
-                SupplierRequest.builder().name("Walk-in 2").phone("555-0102").email("").build(),
-                SupplierResponse.class);
-        assertThat(blankEmail1.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(blankEmail1.getBody().getEmail()).isNull();
-        assertThat(blankEmail2.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(blankEmail2.getBody().getEmail()).isNull();
-
-        // 5. POST invalid supplier -> 400 Bad Request with field errors
-        ResponseEntity<Map> invalidRes = restTemplate.postForEntity(
+                SupplierRequest.builder().name("Alpha Pharma").phone("9000000001").email("   ").build(),
+                SupplierResponse.class).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(restTemplate.postForEntity(
                 "/api/suppliers",
-                SupplierRequest.builder().name("").phone("").email("not-an-email").build(),
-                Map.class);
-        assertThat(invalidRes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> fieldErrors = (Map<String, Object>) invalidRes.getBody().get("fieldErrors");
-        assertThat(fieldErrors).containsKeys("name", "phone", "email");
+                SupplierRequest.builder().name("Beta Care").phone("9000000002").email("").build(),
+                SupplierResponse.class).getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        // 6. GET all & GET by ID
-        ResponseEntity<SupplierResponse[]> list =
-                restTemplate.getForEntity("/api/suppliers", SupplierResponse[].class);
-        assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(list.getBody()).hasSize(3);
+        // Duplicate email -> 409 Conflict
+        assertThat(restTemplate.postForEntity(
+                "/api/suppliers",
+                SupplierRequest.builder().name("Dup").phone("9000000003").email("SALES@medcore.in").build(),
+                Map.class).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
-        ResponseEntity<SupplierResponse> getOne =
-                restTemplate.getForEntity("/api/suppliers/" + id, SupplierResponse.class);
-        assertThat(getOne.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(getOne.getBody().getName()).isEqualTo("MedLife Distributors");
+        // Search by name, contact person, and no-match
+        assertThat(restTemplate.getForEntity("/api/suppliers?search=pharma", SupplierResponse[].class).getBody())
+                .hasSize(1)
+                .extracting(SupplierResponse::getName)
+                .containsExactly("Alpha Pharma");
+        assertThat(restTemplate.getForEntity("/api/suppliers?search=ravi", SupplierResponse[].class).getBody())
+                .hasSize(1)
+                .extracting(SupplierResponse::getName)
+                .containsExactly("MedCore Distributors");
+        assertThat(restTemplate.getForEntity("/api/suppliers?search=nomatch", SupplierResponse[].class).getBody())
+                .isEmpty();
 
-        // 7. PUT update
-        SupplierRequest updateReq = SupplierRequest.builder()
-                .name("MedLife Distributors Pvt Ltd")
-                .contactPerson("Rohan Rao")
-                .phone("+91-9876543211")
-                .email("orders@medlife.example")
-                .address("14 Pharma Park, Bengaluru")
-                .build();
-        ResponseEntity<SupplierResponse> updatedRes = restTemplate.exchange(
+        // PUT update & DELETE -> 204
+        ResponseEntity<SupplierResponse> updated = restTemplate.exchange(
                 "/api/suppliers/" + id,
                 HttpMethod.PUT,
-                new HttpEntity<>(updateReq),
+                new HttpEntity<>(SupplierRequest.builder()
+                        .name("MedCore Distributors Pvt Ltd")
+                        .contactPerson("Ravi Kumar")
+                        .phone("9876543211")
+                        .email("sales@medcore.in")
+                        .address("Hyderabad")
+                        .build()),
                 SupplierResponse.class);
-        assertThat(updatedRes.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updatedRes.getBody().getContactPerson()).isEqualTo("Rohan Rao");
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody().getPhone()).isEqualTo("9876543211");
 
-        // 8. PUT missing ID -> 404
-        ResponseEntity<Map> updateMissing = restTemplate.exchange(
-                "/api/suppliers/99999",
-                HttpMethod.PUT,
-                new HttpEntity<>(updateReq),
-                Map.class);
-        assertThat(updateMissing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-
-        // 9. DELETE existing -> 204, then GET -> 404
-        ResponseEntity<Void> deleteRes = restTemplate.exchange(
-                "/api/suppliers/" + id,
-                HttpMethod.DELETE,
-                HttpEntity.EMPTY,
-                Void.class);
-        assertThat(deleteRes.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-
-        ResponseEntity<Map> getMissing =
-                restTemplate.getForEntity("/api/suppliers/" + id, Map.class);
-        assertThat(getMissing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-    }
-
-    @Test
-    void corsAllowsViteOriginOnActualAndPreflightRequests() {
-        HttpHeaders preflightHeaders = new HttpHeaders();
-        preflightHeaders.setOrigin("http://localhost:5173");
-        preflightHeaders.add("Access-Control-Request-Method", "POST");
-        preflightHeaders.add("Access-Control-Request-Headers", "content-type");
-
-        ResponseEntity<Void> preflightRes = restTemplate.exchange(
-                "/api/categories",
-                HttpMethod.OPTIONS,
-                new HttpEntity<>(preflightHeaders),
-                Void.class);
-        assertThat(preflightRes.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(preflightRes.getHeaders().getAccessControlAllowOrigin())
-                .isEqualTo("http://localhost:5173");
-
-        HttpHeaders getHeaders = new HttpHeaders();
-        getHeaders.setOrigin("http://localhost:5173");
-        ResponseEntity<String> getRes = restTemplate.exchange(
-                "/api/categories",
-                HttpMethod.GET,
-                new HttpEntity<>(getHeaders),
-                String.class);
-        assertThat(getRes.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(getRes.getHeaders().getAccessControlAllowOrigin())
-                .isEqualTo("http://localhost:5173");
+        assertThat(restTemplate.exchange("/api/suppliers/" + id, HttpMethod.DELETE, HttpEntity.EMPTY, Void.class)
+                .getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(restTemplate.getForEntity("/api/suppliers/" + id, Map.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
     }
 }

@@ -34,8 +34,8 @@ public class Supplier {
     @Column(nullable = false, length = 150)
     private String name;
 
-    @Size(max = 150, message = "Contact person must not exceed 150 characters")
-    @Column(name = "contact_person", length = 150)
+    @Size(max = 100, message = "Contact person must not exceed 100 characters")
+    @Column(name = "contact_person", length = 100)
     private String contactPerson;
 
     @NotBlank(message = "Phone number is required")
@@ -43,7 +43,7 @@ public class Supplier {
     @Column(nullable = false, length = 30)
     private String phone;
 
-    @Email(message = "Email must be a valid email address")
+    @Email(message = "Must be a valid email address")
     @Size(max = 150, message = "Email must not exceed 150 characters")
     @Column(unique = true, length = 150)
     private String email;

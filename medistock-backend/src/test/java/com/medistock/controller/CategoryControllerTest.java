@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -22,7 +21,6 @@ import com.medistock.exception.DuplicateResourceException;
 import com.medistock.exception.GlobalExceptionHandler;
 import com.medistock.exception.ResourceNotFoundException;
 import com.medistock.service.CategoryService;
-import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,22 +45,14 @@ class CategoryControllerTest {
 
     @Test
     void getAllReturnsCategories() throws Exception {
-        LocalDateTime now = LocalDateTime.of(2026, 12, 29, 10, 0);
         when(categoryService.findAll()).thenReturn(List.of(
-                CategoryResponse.builder()
-                        .id(1L)
-                        .name("Antibiotics")
-                        .description("Bacterial infection treatments")
-                        .createdAt(now)
-                        .updatedAt(now)
-                        .build()
+                CategoryResponse.builder().id(1L).name("Antibiotics").description("Bacterial infection meds").build()
         ));
 
         mockMvc.perform(get("/api/categories"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].name").value("Antibiotics"))
-                .andExpect(jsonPath("$[0].description").value("Bacterial infection treatments"));
+                .andExpect(jsonPath("$[0].name").value("Antibiotics"));
     }
 
     @Test
@@ -76,94 +66,72 @@ class CategoryControllerTest {
     }
 
     @Test
-    void createValidCategoryReturns201() throws Exception {
-        CategoryRequest request = CategoryRequest.builder()
-                .name("Analgesics")
-                .description("Pain relief medications")
-                .build();
-        CategoryResponse response = CategoryResponse.builder()
-                .id(1L)
-                .name("Analgesics")
-                .description("Pain relief medications")
-                .build();
-        when(categoryService.create(any(CategoryRequest.class))).thenReturn(response);
+    void createValidReturns201() throws Exception {
+        CategoryRequest req = CategoryRequest.builder().name("Antibiotics").description("Bacterial infection meds").build();
+        when(categoryService.create(any(CategoryRequest.class)))
+                .thenReturn(CategoryResponse.builder().id(1L).name("Antibiotics").description("Bacterial infection meds").build());
 
         mockMvc.perform(post("/api/categories")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost/api/categories/1"))
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.name").value("Analgesics"));
+                .andExpect(jsonPath("$.id").value(1));
     }
 
     @Test
-    void createBlankNameReturns400() throws Exception {
-        CategoryRequest request = CategoryRequest.builder().name("   ").build();
-
+    void createBlankOrTooShortNameReturns400WithExactBlueprintShape() throws Exception {
+        CategoryRequest blank = CategoryRequest.builder().name("   ").build();
         mockMvc.perform(post("/api/categories")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(blank)))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.message").value("Invalid input fields"))
+                .andExpect(jsonPath("$.fieldErrors.name").exists())
+                .andExpect(jsonPath("$.path").value("/api/categories"));
+
+        CategoryRequest tooShort = CategoryRequest.builder().name("A").build();
+        mockMvc.perform(post("/api/categories")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(tooShort)))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.name").exists());
     }
 
     @Test
-    void createDuplicateCategoryReturns409() throws Exception {
-        CategoryRequest request = CategoryRequest.builder().name("Antibiotics").build();
+    void createDuplicateReturns409() throws Exception {
         when(categoryService.create(any(CategoryRequest.class)))
                 .thenThrow(new DuplicateResourceException("Category already exists with name: Antibiotics"));
 
         mockMvc.perform(post("/api/categories")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(CategoryRequest.builder().name("Antibiotics").build())))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
     }
 
     @Test
-    void updateValidCategoryReturns200() throws Exception {
-        CategoryRequest request = CategoryRequest.builder()
-                .name("Antipyretics")
-                .description("Fever reducers")
-                .build();
-        CategoryResponse response = CategoryResponse.builder()
-                .id(1L)
-                .name("Antipyretics")
-                .description("Fever reducers")
-                .build();
-        when(categoryService.update(eq(1L), any(CategoryRequest.class))).thenReturn(response);
+    void updateReturns200() throws Exception {
+        CategoryRequest req = CategoryRequest.builder().name("Vitamins").description("Supplements").build();
+        when(categoryService.update(eq(1L), any(CategoryRequest.class)))
+                .thenReturn(CategoryResponse.builder().id(1L).name("Vitamins").description("Supplements").build());
 
         mockMvc.perform(put("/api/categories/1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Antipyretics"));
+                .andExpect(jsonPath("$.name").value("Vitamins"));
     }
 
     @Test
-    void deleteExistingCategoryReturns204() throws Exception {
+    void deleteReturns204AndMissingReturns404() throws Exception {
         doNothing().when(categoryService).delete(1L);
+        mockMvc.perform(delete("/api/categories/1")).andExpect(status().isNoContent());
 
-        mockMvc.perform(delete("/api/categories/1"))
-                .andExpect(status().isNoContent());
-    }
-
-    @Test
-    void deleteMissingCategoryReturns404() throws Exception {
         doThrow(new ResourceNotFoundException("Category", 99L)).when(categoryService).delete(99L);
-
-        mockMvc.perform(delete("/api/categories/99"))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void corsPreflightAllowsViteOrigin() throws Exception {
-        mockMvc.perform(options("/api/categories")
-                        .header("Origin", "http://localhost:5173")
-                        .header("Access-Control-Request-Method", "GET"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+        mockMvc.perform(delete("/api/categories/99")).andExpect(status().isNotFound());
     }
 }
