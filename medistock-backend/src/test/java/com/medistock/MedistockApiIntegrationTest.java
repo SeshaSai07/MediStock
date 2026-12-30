@@ -7,6 +7,8 @@ import com.medistock.dto.CategoryResponse;
 import com.medistock.dto.SupplierRequest;
 import com.medistock.dto.SupplierResponse;
 import com.medistock.repository.CategoryRepository;
+import com.medistock.repository.MedicineBatchRepository;
+import com.medistock.repository.MedicineRepository;
 import com.medistock.repository.SupplierRepository;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,12 @@ class MedistockApiIntegrationTest {
     private TestRestTemplate restTemplate;
 
     @Autowired
+    private MedicineBatchRepository medicineBatchRepository;
+
+    @Autowired
+    private MedicineRepository medicineRepository;
+
+    @Autowired
     private CategoryRepository categoryRepository;
 
     @Autowired
@@ -36,6 +44,8 @@ class MedistockApiIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
+        medicineBatchRepository.deleteAll();
+        medicineRepository.deleteAll();
         categoryRepository.deleteAll();
         supplierRepository.deleteAll();
     }
