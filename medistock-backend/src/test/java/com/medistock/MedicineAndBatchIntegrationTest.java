@@ -12,6 +12,8 @@ import com.medistock.entity.Category;
 import com.medistock.repository.CategoryRepository;
 import com.medistock.repository.MedicineBatchRepository;
 import com.medistock.repository.MedicineRepository;
+import com.medistock.repository.PurchaseRepository;
+import com.medistock.repository.SaleRepository;
 import com.medistock.repository.SupplierRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,6 +37,12 @@ class MedicineAndBatchIntegrationTest {
     private TestRestTemplate restTemplate;
 
     @Autowired
+    private SaleRepository saleRepository;
+
+    @Autowired
+    private PurchaseRepository purchaseRepository;
+
+    @Autowired
     private MedicineBatchRepository medicineBatchRepository;
 
     @Autowired
@@ -48,6 +56,8 @@ class MedicineAndBatchIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
+        saleRepository.deleteAll();
+        purchaseRepository.deleteAll();
         medicineBatchRepository.deleteAll();
         medicineRepository.deleteAll();
         categoryRepository.deleteAll();
