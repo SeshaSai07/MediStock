@@ -193,3 +193,5 @@ curl -i http://localhost:8080/api/alerts/summary
 ## Upcoming Scope
 - **Day 4**: React operational UI screens (`/medicines`, `/suppliers`, `/purchases`, `/sales` POS cart with live stock validation)
 - **Day 5**: KPI dashboard, QA smoke tests, Docker/deployment configs
+
+> Backend Render deployment guide (Supabase PostgreSQL + Google AI Studio CORS): see [RENDER_DEPLOY.md](RENDER_DEPLOY.md).
