@@ -27,6 +27,8 @@ In the Render Dashboard, choose **New → Web Service → Build and deploy from 
 
 Add these under **Environment** in your Render Web Service *(never commit real passwords or `.env` files to Git)*:
 
+> **Important:** `DB_URL` **must** start with `jdbc:postgresql://` (not `postgresql://`) and must **not** contain the username or password inside the URL. Put credentials in `DB_USERNAME` and `DB_PASSWORD`.
+
 | Key | Value | Notes |
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `prod` | Activates `application-prod.yml` (`sslmode=require`, `ddl-auto=validate`, tuned Hikari pool) |

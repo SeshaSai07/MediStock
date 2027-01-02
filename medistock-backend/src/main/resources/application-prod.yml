@@ -17,6 +17,7 @@ spring:
       data-source-properties:
         ssl: true
         sslmode: ${DB_SSLMODE:require}
+        prepareThreshold: ${DB_PREPARE_THRESHOLD:0}
   jpa:
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO:validate}
